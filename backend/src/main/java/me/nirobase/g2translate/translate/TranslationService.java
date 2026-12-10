@@ -136,7 +136,8 @@ public class TranslationService {
     }
 
     private String modelName() {
-        return props.model().isBlank() ? "default" : props.model();
+        String name = llm.modelName();
+        return name == null ? "default" : name;
     }
 
     /** 로그를 남기고 안경에 오류를 푸시한 뒤, 던질 예외를 돌려준다. */

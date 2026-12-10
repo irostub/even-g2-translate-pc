@@ -69,6 +69,8 @@ public class LlmClient {
     private final JsonMapper json;
     private final RestClient chatClient;
     private final RestClient statusClient;
+    /** LLM_MODEL 을 비웠을 때 표시용: 마지막 응답의 model 필드(LM Studio가 실제로 쓴 모델). */
+    private volatile String lastServedModel;
 
     public LlmClient(LlmProperties props, JsonMapper json) {
         this.props = props;
@@ -89,6 +91,12 @@ public class LlmClient {
             builder.defaultHeader("Authorization", "Bearer " + apiKey.trim());
         }
         return builder.build();
+    }
+
+    /** 설정한 모델 이름, 없으면 마지막 응답에서 본 모델 이름, 그것도 없으면 null. */
+    public String modelName() {
+        if (!props.model().isBlank()) return props.model();
+        return lastServedModel;
     }
 
     /** 모델이 돌려준 message.content 문자열을 그대로 준다. */
@@ -131,7 +139,13 @@ public class LlmClient {
             throw new LlmException(Failure.BAD_RESPONSE);
         }
         try {
-            JsonNode content = json.readTree(raw.body()).path("choices").path(0).path("message").path("content");
+            JsonNode root = json.readTree(raw.body());
+            JsonNode served = root.path("model");
+            if (served.isString() && !served.asString().isBlank()) {
+                String name = served.asString().replaceAll("\\p{Cntrl}", "").strip();
+                lastServedModel = name.length() > 100 ? name.substring(0, 100) : name;
+            }
+            JsonNode content = root.path("choices").path(0).path("message").path("content");
             if (!content.isString()) throw new LlmException(Failure.BAD_RESPONSE);
             return content.asString();
         } catch (LlmException e) {

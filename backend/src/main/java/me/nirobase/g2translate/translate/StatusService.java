@@ -28,7 +28,7 @@ public class StatusService {
         if (cached != null && now - cachedAt < props.statusCacheTtl().toMillis() && now >= cachedAt) {
             return cached;
         }
-        String model = props.model().isBlank() ? null : props.model();
+        String model = llm.modelName();
         LlmStatus s;
         if (!props.configured()) {
             s = new LlmStatus(false, false, model, "LLM_BASE_URL 설정 안 됨");
