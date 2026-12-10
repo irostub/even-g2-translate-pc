@@ -159,6 +159,17 @@ class TranslateApiTest {
     }
 
     @Test
+    void 한국어가_아닌_원문을_ko라고_하면_답장으로_보고_다시_번역시킨다() throws Exception {
+        LLM.queue.add("{\"sourceLang\":\"ko\",\"translated\":\"가나다 라마바\"}");
+        LLM.queue.add("{\"sourceLang\":\"en\",\"translated\":\"사아자 차카타\"}");
+        translate(PC, "alpha beta gamma").andExpect(status().isOk())
+                .andExpect(jsonPath("$.translated").value("사아자 차카타"));
+        assertThat(LLM.requests).hasSize(2);
+        assertThat(LLM.requests.get(0)).contains("<source>").contains("alpha beta gamma").contains("</source>");
+        assertThat(LLM.requests.get(1)).contains("replied to the source text");
+    }
+
+    @Test
     void 재시도도_실패하면_비한국어가_적은_쪽을_돌려주고_오류로_만들지_않는다() throws Exception {
         LLM.queue.add("{\"sourceLang\":\"ja\",\"translated\":\"これは あした 회의\"}");
         LLM.queue.add("{\"sourceLang\":\"ja\",\"translated\":\"내일은 あした 회의\"}");
