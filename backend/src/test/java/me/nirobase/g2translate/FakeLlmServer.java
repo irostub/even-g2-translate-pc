@@ -7,6 +7,9 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -16,6 +19,9 @@ public class FakeLlmServer {
     public volatile String content = "{\"sourceLang\":\"en\",\"translated\":\"안녕하세요\"}";
     public volatile long delayMs = 0;
     public volatile int status = 200;
+    /** 비어 있지 않으면 요청마다 하나씩 꺼내 content 대신 응답한다. */
+    public final ConcurrentLinkedQueue<String> queue = new ConcurrentLinkedQueue<>();
+    public final List<String> requests = new CopyOnWriteArrayList<>();
     public final AtomicReference<String> lastRequest = new AtomicReference<>();
     public final AtomicReference<String> lastAuthorization = new AtomicReference<>();
 
@@ -29,13 +35,16 @@ public class FakeLlmServer {
         server.createContext("/v1/models", ex -> reply(ex, 200, "{\"data\":[{\"id\":\"fake\"}]}"));
         server.createContext("/v1/chat/completions", ex -> {
             lastAuthorization.set(ex.getRequestHeaders().getFirst("Authorization"));
-            lastRequest.set(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            String reqBody = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            lastRequest.set(reqBody);
+            requests.add(reqBody);
             try {
                 Thread.sleep(delayMs);
             } catch (InterruptedException ignored) {
                 Thread.currentThread().interrupt();
             }
-            String escaped = content.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n");
+            String next = queue.poll();
+            String escaped = (next != null ? next : content).replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n");
             reply(ex, status, "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"" + escaped + "\"}}]}");
         });
         server.start();
@@ -62,6 +71,8 @@ public class FakeLlmServer {
         content = "{\"sourceLang\":\"en\",\"translated\":\"안녕하세요\"}";
         delayMs = 0;
         status = 200;
+        queue.clear();
+        requests.clear();
         lastRequest.set(null);
         lastAuthorization.set(null);
     }

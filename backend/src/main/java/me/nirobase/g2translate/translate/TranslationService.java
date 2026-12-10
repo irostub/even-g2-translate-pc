@@ -47,7 +47,7 @@ public class TranslationService {
         long started = System.nanoTime();
         int length = text.length();
 
-        if (isKorean(text)) {
+        if (KoreanCheck.isAlmostKorean(text)) {
             StoredMessage m = store.addTranslation(text, "ko", text, "none", 0);
             sockets.broadcast(m);
             log.info("translate ok len={} lang=ko model=none ms=0 result=skipped_korean", length);
@@ -79,24 +79,60 @@ public class TranslationService {
     }
 
     private StoredMessage callLlm(String text, int length, long started) {
+        TranslationParser.Parsed p = request(text, null, length, started);
+        int retry = 0;
+        if (KoreanCheck.needsRetry(resultText(text, p))) {
+            retry = 1;
+            TranslationParser.Parsed second = requestOrNull(text, p.translated(), length, started);
+            if (second != null && better(resultText(text, second), resultText(text, p))) p = second;
+        }
+        String translated = resultText(text, p);
+        long ms = (System.nanoTime() - started) / 1_000_000;
+        StoredMessage m = store.addTranslation(text, p.sourceLang(), translated, modelName(), ms);
+        sockets.broadcast(m);
+        log.info("translate ok len={} lang={} model={} ms={} retry={} result=ok", length, p.sourceLang(), modelName(), ms, retry);
+        return m;
+    }
+
+    /** 모델이 ko 라고 답해도 원문이 순수 한국어가 아니면(섞인 글) 번역문을 쓴다. */
+    private static String resultText(String text, TranslationParser.Parsed p) {
+        return p.sourceLang().equals("ko") && KoreanCheck.isAlmostKorean(text) ? text : p.translated();
+    }
+
+    private static boolean better(String candidate, String current) {
+        KoreanCheck.Counts c = KoreanCheck.count(candidate);
+        if (c.letters() == 0) return false; // 숫자·기호뿐인 재시도 결과로 첫 결과를 밀어내지 않는다
+        return c.nonKoreanRatio() < KoreanCheck.count(current).nonKoreanRatio();
+    }
+
+    /** 재시도는 실패해도 첫 결과가 있으므로 오류로 만들지 않는다(실패 푸시도 하지 않는다). */
+    private TranslationParser.Parsed requestOrNull(String text, String previous, int length, long started) {
+        try {
+            return request(text, previous, length, started, false);
+        } catch (ApiException e) {
+            return null;
+        }
+    }
+
+    private TranslationParser.Parsed request(String text, String previous, int length, long started) {
+        return request(text, previous, length, started, true);
+    }
+
+    private TranslationParser.Parsed request(String text, String previous, int length, long started, boolean reportFailure) {
         String content;
         try {
-            content = llm.chat(text);
+            content = llm.chat(text, previous);
         } catch (LlmClient.LlmException e) {
+            if (!reportFailure) throw new ApiException(HttpStatus.BAD_GATEWAY, "retry failed", "llm_bad_response");
             switch (e.failure()) {
                 case TIMEOUT -> throw fail(HttpStatus.GATEWAY_TIMEOUT, "llm_timeout", "번역 시간 초과", length, started);
                 case BAD_RESPONSE -> throw fail(HttpStatus.BAD_GATEWAY, "llm_bad_response", "번역 서버 응답 오류", length, started);
                 default -> throw fail(HttpStatus.SERVICE_UNAVAILABLE, "llm_unavailable", "번역 서버 꺼짐", length, started);
             }
         }
-        TranslationParser.Parsed p = TranslationParser.parse(json, content).orElseThrow(
-                () -> fail(HttpStatus.BAD_GATEWAY, "llm_bad_response", "번역 서버 응답 오류", length, started));
-        String translated = p.sourceLang().equals("ko") ? text : p.translated();
-        long ms = (System.nanoTime() - started) / 1_000_000;
-        StoredMessage m = store.addTranslation(text, p.sourceLang(), translated, modelName(), ms);
-        sockets.broadcast(m);
-        log.info("translate ok len={} lang={} model={} ms={} result=ok", length, p.sourceLang(), modelName(), ms);
-        return m;
+        return TranslationParser.parse(json, content).orElseThrow(() -> reportFailure
+                ? fail(HttpStatus.BAD_GATEWAY, "llm_bad_response", "번역 서버 응답 오류", length, started)
+                : new ApiException(HttpStatus.BAD_GATEWAY, "retry failed", "llm_bad_response"));
     }
 
     private String modelName() {
@@ -109,19 +145,5 @@ public class TranslationService {
         log.warn("translate failed len={} model={} ms={} result={}", length, modelName(), ms, code);
         sockets.broadcastError(code, message, Instant.now(clock).truncatedTo(ChronoUnit.MILLIS));
         return new ApiException(status, message, code);
-    }
-
-    /** 한글 음절이 글자(letter) 중 절반 이상이면 한국어로 본다. 글자가 없으면 false. */
-    static boolean isKorean(String text) {
-        int letters = 0;
-        int hangul = 0;
-        for (int i = 0; i < text.length(); ) {
-            int cp = text.codePointAt(i);
-            i += Character.charCount(cp);
-            if (!Character.isLetter(cp)) continue;
-            letters++;
-            if ((cp >= 0xAC00 && cp <= 0xD7A3) || (cp >= 0x3131 && cp <= 0x318E)) hangul++;
-        }
-        return letters > 0 && hangul * 2 >= letters;
     }
 }

@@ -66,6 +66,7 @@ final class TranslationParser {
 
     static String normalizeLang(String raw) {
         String s = raw.strip().toLowerCase(Locale.ROOT);
+        if (s.equals("mixed")) return s;
         int dash = s.indexOf('-');
         if (dash > 0) s = s.substring(0, dash);
         return LANG.matcher(s).matches() ? s : "und";

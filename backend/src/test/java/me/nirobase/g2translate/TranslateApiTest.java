@@ -91,7 +91,7 @@ class TranslateApiTest {
         assertThat(LLM.lastAuthorization.get()).isEqualTo("Bearer fake-llm-key");
         String sent = LLM.lastRequest.get();
         assertThat(sent).contains("json_schema").contains("\"strict\":true").contains("/no_think")
-                .contains("\"temperature\":0.2").contains("fake-model");
+                .contains("\"temperature\":0.1").contains("fake-model");
         mvc.perform(get("/api/latest").header("Authorization", "Bearer test-glasses-token"))
                 .andExpect(jsonPath("$[0].type").value("translation"))
                 .andExpect(jsonPath("$[0].text").value("안녕하세요"))
@@ -134,6 +134,55 @@ class TranslateApiTest {
                 .andExpect(jsonPath("$.sourceLang").value("ko"))
                 .andExpect(jsonPath("$.translated").value("이미 한국어로 쓴 글입니다 OK"));
         assertThat(LLM.lastRequest.get()).isNull();
+    }
+
+    @Test
+    void 한국어와_일본어가_섞인_입력은_LLM으로_보낸다() throws Exception {
+        LLM.content = "{\"sourceLang\":\"mixed\",\"translated\":\"오늘은 날씨가 좋아요\"}";
+        translate(PC, "오늘은 정말 天気がいい です").andExpect(status().isOk())
+                .andExpect(jsonPath("$.sourceLang").value("mixed"))
+                .andExpect(jsonPath("$.translated").value("오늘은 날씨가 좋아요"));
+        assertThat(LLM.requests).hasSize(1);
+    }
+
+    @Test
+    void 결과에_가나가_남으면_교정_메시지와_함께_한_번_다시_묻고_둘째_결과를_쓴다(CapturedOutput output) throws Exception {
+        LLM.queue.add("{\"sourceLang\":\"mixed\",\"translated\":\"내일은 あした 회의입니다\"}");
+        LLM.queue.add("{\"sourceLang\":\"mixed\",\"translated\":\"내일은 회의입니다\"}");
+        translate(PC, "明日はmeetingです").andExpect(status().isOk())
+                .andExpect(jsonPath("$.translated").value("내일은 회의입니다"));
+        assertThat(LLM.requests).hasSize(2);
+        assertThat(LLM.requests.get(0)).doesNotContain("still contained");
+        assertThat(LLM.requests.get(1)).contains("Your previous output still contained non-Korean text")
+                .contains("\"role\":\"assistant\"").contains("내일은 あした 회의입니다");
+        assertThat(output.getAll()).contains("retry=1");
+    }
+
+    @Test
+    void 재시도도_실패하면_비한국어가_적은_쪽을_돌려주고_오류로_만들지_않는다() throws Exception {
+        LLM.queue.add("{\"sourceLang\":\"ja\",\"translated\":\"これは あした 회의\"}");
+        LLM.queue.add("{\"sourceLang\":\"ja\",\"translated\":\"내일은 あした 회의\"}");
+        translate(PC, "明日の会議").andExpect(status().isOk())
+                .andExpect(jsonPath("$.translated").value("내일은 あした 회의"));
+        assertThat(LLM.requests).hasSize(2);
+
+        LLM.reset();
+        LLM.queue.add("{\"sourceLang\":\"ja\",\"translated\":\"내일은 あした 회의\"}");
+        LLM.queue.add("{\"sourceLang\":\"ja\",\"translated\":\"これは あした 会議です\"}");
+        translate(PC, "明日の会議").andExpect(status().isOk())
+                .andExpect(jsonPath("$.translated").value("내일은 あした 회의"));
+
+        LLM.reset();
+        LLM.queue.add("{\"sourceLang\":\"ja\",\"translated\":\"내일은 あした 회의\"}");
+        LLM.queue.add("깨진 응답");
+        translate(PC, "明日の会議").andExpect(status().isOk())
+                .andExpect(jsonPath("$.translated").value("내일은 あした 회의"));
+    }
+
+    @Test
+    void 한국어로_잘_번역되면_재시도하지_않는다() throws Exception {
+        translate(PC, "Hello there").andExpect(status().isOk());
+        assertThat(LLM.requests).hasSize(1);
     }
 
     @Test

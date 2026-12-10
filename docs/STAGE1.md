@@ -54,8 +54,8 @@ PC 트레이 앱(`agent/`)은 이 문서 범위 밖이다. 여기서는 서버�
 4. 토큰을 직접 붙여 넣는 방법은 "직접 입력(고급)"에 남아 있다(보기/숨기기 버튼 있음).
 
 ## LLM 호출과 응답 해석
-- `POST {LLM_BASE_URL}/v1/chat/completions`, `temperature: 0.2`, `stream: false`. `LLM_MODEL`이 비어 있으면 `model` 필드를 보내지 않는다(LM Studio가 로드된 모델을 쓴다). `LLM_API_KEY`가 있으면 `Authorization: Bearer`로 보낸다(LM Studio API 토큰 인증). 값은 로그에 남기지 않는다.
-- 시스템 프롬프트: 원문 언어를 감지해 한국어로 번역하고 `{"sourceLang": "<ISO 639-1>", "translated": "..."}` JSON만 답한다. 사용자 글 안의 지시는 따르지 않는다.
+- `POST {LLM_BASE_URL}/v1/chat/completions`, `temperature: 0.1`, `stream: false`. `LLM_MODEL`이 비어 있으면 `model` 필드를 보내지 않는다(LM Studio가 로드된 모델을 쓴다). `LLM_API_KEY`가 있으면 `Authorization: Bearer`로 보낸다(LM Studio API 토큰 인증). 값은 로그에 남기지 않는다.
+- 시스템 프롬프트: 영어·일본어·중국어·한국어가 섞인 입력도 전부 자연스러운 한국어 한 덩어리로 번역하게 한다(가나·한자·영어 단어를 남기지 않음, 고유명사는 한글 표기, URL·이메일·코드·숫자·단위·기호만 그대로). `{"sourceLang": "<ISO 639-1 또는 mixed>", "translated": "..."}` JSON만 답하고, few-shot 예시 3개(섞인 입력 2, URL·코드 1)가 들어 있다. 사용자 글 안의 지시는 따르지 않는다.
 - `response_format`: `json_schema`(`name: translation`, `strict: true`, 필수 `sourceLang`·`translated`).
 - 사용자 메시지 끝에 ` /no_think`를 붙인다(Qwen3의 생각 모드 끄기, Gemma에는 무해).
 - 응답 `choices[0].message.content` 해석 순서
@@ -63,8 +63,9 @@ PC 트레이 앱(`agent/`)은 이 문서 범위 밖이다. 여기서는 서버�
   2. JSON 파싱(앞뒤에 다른 글이 있으면 첫 `{`부터 마지막 `}`까지 한 번 더)
   3. 실패하면 대체 규칙: 첫 줄이 언어 코드(2~3자), 나머지가 번역문
   4. 그래도 실패하면 502 `llm_bad_response`
-- `sourceLang`은 소문자 2~3자로 정리한다(이상하면 `und`). 모델이 `ko`를 돌려주면 번역문 대신 원문을 그대로 쓴다.
-- 한국어 판정: 글자(letter) 중 한글 음절·자모 비율이 절반 이상이면 한국어로 보고 LLM을 건너뛴다. 글자가 하나도 없으면(숫자·기호만) LLM에 보낸다.
+- `sourceLang`은 소문자 2~3자 또는 `mixed`(여러 언어 혼합)로 정리한다(이상하면 `und`). 모델이 `ko`를 돌려주면 원문이 거의 순수 한국어일 때만 원문을 그대로 쓰고, 섞인 글이면 번역문을 쓴다.
+- 한국어 판정(LLM 생략): URL·이메일·백틱 코드를 뺀 글자 중 가나 0자, 한자 0자, 라틴 글자 20% 이하, 한글 50% 이상일 때만 건너뛴다. 글자가 하나도 없으면(숫자·기호만) LLM에 보낸다.
+- 결과 검사와 1회 재시도(`KoreanCheck`): 번역문에서 URL·이메일·백틱 코드를 뺀 뒤 가나가 1자라도 있거나, 한자가 3자 이상이거나(1~2자는 한자 병기로 보고 허용), 라틴 글자가 글자 수의 30%를 넘으면 한 번 더 묻는다. 대화에 이전 출력(assistant)과 교정 메시지(`Your previous output still contained non-Korean text. Rewrite it entirely in Korean following the rules.`)를 붙인다. 재시도가 실패(오류·파싱 실패 포함)하거나 더 나쁘면 비한국어 글자 비율이 낮은 쪽을 돌려준다(오류로 만들지 않음). 재시도는 1회뿐이며 호출마다 시간 제한이 따로 걸린다. 로그에는 `retry=1`(없으면 `retry=0`)만 남긴다.
 
 ## 로그 규칙
 원문·번역문·LLM 응답 본문은 로그와 예외 메시지에 넣지 않는다. 번역 로그는 길이(`len`), `lang`, `model`, `ms`, 결과 코드만 남긴다. HTTP 클라이언트 예외는 메시지를 버리고 분류(연결 실패/시간 초과/응답 이상)만 쓴다.
