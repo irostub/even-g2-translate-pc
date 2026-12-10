@@ -20,3 +20,6 @@ dist/
 .env
 application-local*.properties
 application-local*.yaml
+
+# Claude 작업 사본
+.claude/

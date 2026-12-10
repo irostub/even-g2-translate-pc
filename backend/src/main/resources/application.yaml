@@ -10,6 +10,11 @@ g2t:
   pc-token: ${G2T_PC_TOKEN:}
   glasses-token: ${G2T_GLASSES_TOKEN:}
   allowed-origins: ${G2T_ALLOWED_ORIGINS:*}
+  # 번역 서버(LM Studio, OpenAI 호환). base-url 이 비면 번역은 503
+  llm:
+    base-url: ${LLM_BASE_URL:}
+    model: ${LLM_MODEL:}
+    timeout: 30s
 
 # 헬스체크만 공개
 management:

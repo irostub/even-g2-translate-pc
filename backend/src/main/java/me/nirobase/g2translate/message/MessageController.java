@@ -1,5 +1,6 @@
 package me.nirobase.g2translate.message;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.Operation;
 import me.nirobase.g2translate.config.G2tProperties;
 import me.nirobase.g2translate.config.TokenAuth;
@@ -25,7 +26,18 @@ public class MessageController {
     public record MessageRequest(String text) {
     }
 
-    public record MessageResponse(String id, String text, Instant at) {
+    /**
+     * type=message 는 id, text, at 만. type=translation 은 text(=번역문, 0단계 클라이언트 호환)에
+     * sourceLang, original, translated, model, ms 가 더 붙는다.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record MessageResponse(String id, String type, String text, Instant at,
+                                  String sourceLang, String original, String translated,
+                                  String model, Long ms) {
+        static MessageResponse of(StoredMessage m) {
+            return new MessageResponse(m.id(), m.type(), m.text(), m.at(), m.sourceLang(), m.original(),
+                    m.isTranslation() ? m.text() : null, m.model(), m.ms());
+        }
     }
 
     public record PostResult(String id, Instant at, int delivered) {
@@ -79,7 +91,7 @@ public class MessageController {
             throw new ApiException(HttpStatus.BAD_REQUEST, "limit must be between 1 and 20");
         }
         return store.latest(limit).stream()
-                .map(m -> new MessageResponse(m.id(), m.text(), m.at()))
+                .map(MessageResponse::of)
                 .toList();
     }
 }

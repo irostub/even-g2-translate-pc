@@ -37,3 +37,38 @@ export async function saveSettings(bridge: EvenAppBridge | null, s: Settings): P
     window.localStorage.setItem(KEY_TOKEN, s.token);
   }
 }
+
+export type ClaimResult = { ok: true; token: string } | { ok: false; message: string };
+
+/** 연결 코드를 서버에 내고 안경 토큰을 받는다. 토큰·코드는 기록하지 않는다. */
+export async function claimToken(server: string, code: string): Promise<ClaimResult> {
+  const base = server.trim().replace(/\/+$/, '');
+  if (!/^https:\/\//i.test(base) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(base)) {
+    return { ok: false, message: '서버 주소는 https:// 로 시작해야 합니다' };
+  }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 10_000);
+  try {
+    const res = await fetch(`${base}/api/pair/claim`, {
+      method: 'POST',
+      signal: ctrl.signal,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code }),
+    });
+    if (res.ok) {
+      const body = (await res.json()) as { glassesToken?: unknown };
+      if (typeof body.glassesToken === 'string' && body.glassesToken) {
+        return { ok: true, token: body.glassesToken };
+      }
+      return { ok: false, message: '서버 응답이 올바르지 않습니다' };
+    }
+    if (res.status === 400) return { ok: false, message: '코드가 틀렸거나 만료되었습니다' };
+    if (res.status === 429) return { ok: false, message: '시도가 너무 많습니다. 잠시 뒤 다시 해 보세요' };
+    if (res.status === 503) return { ok: false, message: '서버에 안경 토큰이 설정되지 않았습니다' };
+    return { ok: false, message: `연결 실패(HTTP ${res.status})` };
+  } catch {
+    return { ok: false, message: '서버에 연결할 수 없습니다' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
