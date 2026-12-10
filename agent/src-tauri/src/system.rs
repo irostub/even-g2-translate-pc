@@ -48,6 +48,10 @@ impl ClipboardAccess for SystemClipboard {
         let mut cb = Self::open()?;
         cb.clear().map_err(|_| "클립보드를 비우지 못했습니다".to_string())
     }
+
+    fn sequence(&mut self) -> Option<u32> {
+        imp::clipboard_sequence()
+    }
 }
 
 pub struct SystemKeys;
@@ -67,6 +71,7 @@ mod imp {
     extern "system" {
         fn keybd_event(b_vk: u8, b_scan: u8, dw_flags: u32, dw_extra_info: usize);
         fn GetAsyncKeyState(v_key: i32) -> i16;
+        fn GetClipboardSequenceNumber() -> u32;
     }
 
     const KEYEVENTF_KEYUP: u32 = 0x0002;
@@ -75,6 +80,19 @@ mod imp {
     const VK_MENU: u8 = 0x12;
     const VK_SPACE: u8 = 0x20;
     const VK_C: u8 = 0x43;
+    const VK_LWIN: u8 = 0x5B;
+    const VK_RWIN: u8 = 0x5C;
+
+    /// 클립보드가 바뀔 때마다 달라지는 번호. 0이면 얻지 못한 것이다.
+    pub fn clipboard_sequence() -> Option<u32> {
+        // SAFETY: 인자 없는 읽기 전용 Win32 호출
+        let n = unsafe { GetClipboardSequenceNumber() };
+        if n == 0 {
+            None
+        } else {
+            Some(n)
+        }
+    }
 
     fn is_down(vk: u8) -> bool {
         // SAFETY: 인자가 정수뿐인 읽기 전용 Win32 호출
@@ -90,7 +108,14 @@ mod imp {
 
     pub fn send_copy() -> Result<(), String> {
         // 단축키(Ctrl+Shift+Space 등)가 아직 눌려 있으면 먼저 뗀다.
-        for vk in [VK_SHIFT, VK_MENU, VK_SPACE, VK_CONTROL] {
+        // Alt나 Win만 단독으로 떼면 메뉴 막대·시작 메뉴가 활성화되므로, 먼저 Ctrl을 한 번 눌렀다 떼서 막는다.
+        let alt = is_down(VK_MENU);
+        let win = is_down(VK_LWIN) || is_down(VK_RWIN);
+        if alt || win {
+            key(VK_CONTROL, false);
+            key(VK_CONTROL, true);
+        }
+        for vk in [VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN, VK_SPACE, VK_CONTROL] {
             if is_down(vk) {
                 key(vk, true);
             }
@@ -108,5 +133,9 @@ mod imp {
 mod imp {
     pub fn send_copy() -> Result<(), String> {
         Err("이 운영체제에서는 아직 지원하지 않습니다".to_string())
+    }
+
+    pub fn clipboard_sequence() -> Option<u32> {
+        None
     }
 }

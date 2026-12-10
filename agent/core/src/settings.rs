@@ -26,9 +26,8 @@ impl Default for Settings {
 
 impl Settings {
     pub fn validate(&self) -> Result<(), String> {
-        let url = self.server_url.trim();
-        if !(url.starts_with("http://") || url.starts_with("https://")) || url.len() < 9 {
-            return Err("서버 주소는 http:// 또는 https://로 시작해야 합니다".to_string());
+        if crate::api::normalize_server_url(&self.server_url).is_none() {
+            return Err("서버 주소는 https://로 시작해야 합니다(http://는 localhost만 가능)".to_string());
         }
         if self.hotkey.trim().is_empty() {
             return Err("단축키를 입력하세요".to_string());
@@ -68,6 +67,10 @@ mod tests {
         let mut s = Settings::default();
         s.server_url = "g2t.example.com".into();
         assert!(s.validate().is_err());
+        s.server_url = "http://g2t.example.com".into();
+        assert!(s.validate().is_err());
+        s.server_url = "http://localhost:8080".into();
+        assert!(s.validate().is_ok());
         let mut s = Settings::default();
         s.hotkey = "  ".into();
         assert!(s.validate().is_err());

@@ -2,7 +2,7 @@
 
 mod system;
 
-use g2t_core::api::{preview, truncate_text, Client, PairResponse};
+use g2t_core::api::{preview, same_server, truncate_text, Client, PairResponse};
 use g2t_core::clipboard::{capture_selection, CaptureConfig};
 use g2t_core::settings::Settings;
 use serde::Serialize;
@@ -45,12 +45,6 @@ fn save_token(token: &str) -> Result<(), String> {
         .map_err(|_| "토큰을 저장하지 못했습니다".to_string())
 }
 
-fn delete_token() {
-    if let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER) {
-        let _ = entry.delete_credential();
-    }
-}
-
 // ---------- 공용 도우미 ----------
 
 fn notify(app: &AppHandle, title: &str, body: &str) {
@@ -80,15 +74,26 @@ fn register_hotkey(app: &AppHandle, hotkey: &str) -> Result<(), String> {
 
 // ---------- 번역 흐름 ----------
 
+/// 번역 중 표시(busy)를 스레드가 끝나거나 패닉할 때 반드시 해제한다.
+struct BusyGuard(AppHandle);
+
+impl Drop for BusyGuard {
+    fn drop(&mut self) {
+        self.0.state::<AppState>().busy.store(false, Ordering::SeqCst);
+    }
+}
+
 fn on_hotkey(app: &AppHandle) {
     let already = app.state::<AppState>().busy.swap(true, Ordering::SeqCst);
     if already {
+        notify(app, TITLE, "이전 번역이 진행 중입니다");
         return;
     }
+    let guard = BusyGuard(app.clone());
     let app = app.clone();
     std::thread::spawn(move || {
+        let _guard = guard;
         run_translate(&app);
-        app.state::<AppState>().busy.store(false, Ordering::SeqCst);
     });
 }
 
@@ -119,11 +124,18 @@ fn run_translate(app: &AppHandle) {
             notify(app, TITLE, &e);
             return;
         }
-        Ok(None) => {
-            notify(app, TITLE, "선택한 글자가 없습니다");
-            return;
+        Ok(outcome) => {
+            if outcome.restore_failed {
+                notify(app, TITLE, "클립보드를 복원하지 못했습니다");
+            }
+            match outcome.text {
+                None => {
+                    notify(app, TITLE, "선택한 글자가 없습니다");
+                    return;
+                }
+                Some(t) => truncate_text(&t),
+            }
         }
-        Ok(Some(t)) => truncate_text(&t),
     };
 
     let client = match Client::new(&settings.server_url, &token) {
@@ -133,7 +145,7 @@ fn run_translate(app: &AppHandle) {
             return;
         }
     };
-    eprintln!("translate request len={}", text.chars().count());
+    eprintln!("translate request len={}", text.encode_utf16().count());
     match tauri::async_runtime::block_on(client.translate(&text)) {
         Ok(res) => {
             eprintln!("translate ok ms={}", res.ms);
@@ -212,31 +224,37 @@ fn get_settings(app: AppHandle) -> SettingsView {
 fn save_settings(app: AppHandle, settings: Settings, token: Option<String>) -> Result<(), String> {
     settings.validate()?;
     let old = current_settings(&app);
+    let path = app.state::<AppState>().settings_path.clone();
 
-    if settings.hotkey.trim() != old.hotkey.trim() {
+    // 1) 파일 저장이 먼저. 실패하면 아무것도 바뀌지 않는다.
+    settings.save(&path)?;
+
+    // 2) 단축키 등록. 실패하면 파일과 단축키를 이전 상태로 되돌린다.
+    let hotkey_changed = settings.hotkey.trim() != old.hotkey.trim();
+    if hotkey_changed {
         if let Err(e) = register_hotkey(&app, &settings.hotkey) {
             let _ = register_hotkey(&app, &old.hotkey);
+            let _ = old.save(&path);
             return Err(e);
         }
     }
+
+    // 3) 토큰 저장. 실패하면 위 변경을 모두 되돌린다.
     if let Some(t) = token {
         if !t.trim().is_empty() {
-            save_token(&t)?;
+            if let Err(e) = save_token(&t) {
+                if hotkey_changed {
+                    let _ = register_hotkey(&app, &old.hotkey);
+                }
+                let _ = old.save(&path);
+                return Err(e);
+            }
         }
     }
 
-    let state = app.state::<AppState>();
-    settings.save(&state.settings_path)?;
-    *state.settings.lock().unwrap() = settings;
-    drop(state);
+    *app.state::<AppState>().settings.lock().unwrap() = settings;
     refresh_status(&app);
     Ok(())
-}
-
-#[tauri::command]
-fn clear_token(app: AppHandle) {
-    delete_token();
-    refresh_status(&app);
 }
 
 #[tauri::command]
@@ -245,12 +263,16 @@ async fn check_connection(
     server_url: String,
     token: Option<String>,
 ) -> Result<String, String> {
-    let token = match token.filter(|t| !t.trim().is_empty()).or_else(load_token) {
+    let given = token.filter(|t| !t.trim().is_empty());
+    // 저장되지 않은 다른 주소로 저장된 토큰을 보내지 않는다.
+    if given.is_none() && !same_server(&server_url, &current_settings(&app).server_url) {
+        return Err("토큰을 입력하세요".to_string());
+    }
+    let token = match given.or_else(load_token) {
         Some(t) => t,
         None => return Err("PC 토큰을 입력하세요".to_string()),
     };
     let client = Client::new(&server_url, &token).map_err(|e| e.user_message())?;
-    let _ = &app;
     let status = client.status().await.map_err(|e| e.user_message())?;
     Ok(status.summary())
 }
@@ -284,7 +306,6 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_settings,
             save_settings,
-            clear_token,
             check_connection,
             pair_start
         ])

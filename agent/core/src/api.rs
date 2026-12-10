@@ -4,13 +4,26 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
+/// 서버(Java `String.length`)와 같은 UTF-16 코드 단위 기준 최대 길이.
 pub const MAX_CHARS: usize = 5000;
 // 서버는 번역 하나에 30초, 대기열 3개까지 기다리게 할 수 있다.
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(150);
+/// 상태 확인, 안경 연결 코드 요청의 제한 시간.
+pub const SHORT_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// 5000자(문자 수)를 넘으면 앞 5000자만 보낸다.
+/// UTF-16 코드 단위로 5000을 넘으면 그 앞까지만 보낸다. 서로게이트 쌍(이모지 등)은 중간에서 끊지 않는다.
 pub fn truncate_text(text: &str) -> String {
-    text.chars().take(MAX_CHARS).collect()
+    let mut units = 0usize;
+    let mut out = String::new();
+    for c in text.chars() {
+        let len = c.len_utf16();
+        if units + len > MAX_CHARS {
+            break;
+        }
+        units += len;
+        out.push(c);
+    }
+    out
 }
 
 /// 알림용으로 앞부분만 자른다(문자 수 기준, 잘리면 …).
@@ -25,13 +38,39 @@ pub fn preview(text: &str, max_chars: usize) -> String {
     }
 }
 
-/// 끝의 `/`를 없애고 http(s)인지 확인한다.
+/// 끝의 `/`를 없애고 https인지 확인한다. http는 이 PC 안(localhost)일 때만 허용한다(토큰이 평문으로 나가지 않게).
 pub fn normalize_server_url(url: &str) -> Option<String> {
     let u = url.trim().trim_end_matches('/');
-    if (u.starts_with("http://") || u.starts_with("https://")) && u.len() > 8 {
-        Some(u.to_string())
+    if u.len() <= 8 {
+        return None;
+    }
+    if u.starts_with("https://") {
+        return Some(u.to_string());
+    }
+    let rest = u.strip_prefix("http://")?;
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.contains('@') {
+        return None;
+    }
+    let host = if authority.starts_with('[') {
+        match authority.find(']') {
+            Some(end) => &authority[..=end],
+            None => return None,
+        }
     } else {
-        None
+        authority.split(':').next().unwrap_or("")
+    };
+    match host.to_ascii_lowercase().as_str() {
+        "localhost" | "127.0.0.1" | "[::1]" => Some(u.to_string()),
+        _ => None,
+    }
+}
+
+/// 두 서버 주소가 같은 곳을 가리키는지(끝의 `/`와 대소문자 무시). 둘 중 하나라도 올바르지 않으면 false.
+pub fn same_server(a: &str, b: &str) -> bool {
+    match (normalize_server_url(a), normalize_server_url(b)) {
+        (Some(x), Some(y)) => x.eq_ignore_ascii_case(&y),
+        _ => false,
     }
 }
 
@@ -154,29 +193,30 @@ pub struct Client {
 impl Client {
     pub fn new(server_url: &str, token: &str) -> Result<Client, ApiError> {
         let base = normalize_server_url(server_url).ok_or(ApiError::InvalidServerUrl)?;
-        let http = reqwest::Client::builder()
-            .timeout(REQUEST_TIMEOUT)
-            .build()
-            .map_err(|_| ApiError::Network)?;
+        let http = reqwest::Client::builder().build().map_err(|_| ApiError::Network)?;
         Ok(Client { http, base, token: token.trim().to_string() })
     }
 
     pub async fn translate(&self, text: &str) -> Result<TranslateResponse, ApiError> {
         let body = serde_json::json!({ "text": truncate_text(text) });
         let req = self.http.post(format!("{}/api/translate", self.base)).json(&body);
-        self.call(req).await
+        self.call(req, REQUEST_TIMEOUT).await
     }
 
     pub async fn status(&self) -> Result<StatusResponse, ApiError> {
-        self.call(self.http.get(format!("{}/api/status", self.base))).await
+        self.call(self.http.get(format!("{}/api/status", self.base)), SHORT_TIMEOUT).await
     }
 
     pub async fn pair_start(&self) -> Result<PairResponse, ApiError> {
-        self.call(self.http.post(format!("{}/api/pair/start", self.base))).await
+        self.call(self.http.post(format!("{}/api/pair/start", self.base)), SHORT_TIMEOUT).await
     }
 
-    async fn call<T: DeserializeOwned>(&self, req: reqwest::RequestBuilder) -> Result<T, ApiError> {
-        let resp = req.bearer_auth(&self.token).send().await.map_err(map_net)?;
+    async fn call<T: DeserializeOwned>(
+        &self,
+        req: reqwest::RequestBuilder,
+        timeout: Duration,
+    ) -> Result<T, ApiError> {
+        let resp = req.timeout(timeout).bearer_auth(&self.token).send().await.map_err(map_net)?;
         let status = resp.status().as_u16();
         let body = resp.text().await.map_err(map_net)?;
         if (200..300).contains(&status) {
@@ -210,6 +250,26 @@ mod tests {
     }
 
     #[test]
+    fn truncates_by_utf16_units_without_splitting_surrogate_pairs() {
+        // 이모지는 UTF-16으로 2단위. 4999 + 2 = 5001이라 이모지는 통째로 버린다.
+        let text = format!("{}😀tail", "a".repeat(4999));
+        let t = truncate_text(&text);
+        assert_eq!(t, "a".repeat(4999));
+        assert_eq!(t.encode_utf16().count(), 4999);
+
+        // 정확히 5000 단위에서는 이모지가 들어간다.
+        let text = format!("{}😀tail", "a".repeat(4998));
+        let t = truncate_text(&text);
+        assert_eq!(t.encode_utf16().count(), 5000);
+        assert!(t.ends_with('😀'));
+
+        // 이모지만 있어도 5000 단위(2500개)를 넘지 않는다.
+        let t = truncate_text(&"😀".repeat(3000));
+        assert_eq!(t.encode_utf16().count(), 5000);
+        assert_eq!(t.chars().count(), 2500);
+    }
+
+    #[test]
     fn preview_flattens_and_clips() {
         assert_eq!(preview("a  b\nc", 10), "a b c");
         assert_eq!(preview("abcdef", 3), "abc…");
@@ -220,6 +280,24 @@ mod tests {
         assert_eq!(normalize_server_url(" https://x.example/ "), Some("https://x.example".to_string()));
         assert_eq!(normalize_server_url("x.example"), None);
         assert_eq!(normalize_server_url("https://"), None);
+    }
+
+    #[test]
+    fn same_server_ignores_slash_and_case() {
+        assert!(same_server("https://g2t.example/", "https://G2T.example"));
+        assert!(!same_server("https://a.example", "https://b.example"));
+        assert!(!same_server("nope", "nope"));
+    }
+
+    #[test]
+    fn http_is_only_allowed_for_localhost() {
+        assert_eq!(normalize_server_url("http://localhost:8080/"), Some("http://localhost:8080".to_string()));
+        assert_eq!(normalize_server_url("http://127.0.0.1:8080"), Some("http://127.0.0.1:8080".to_string()));
+        assert_eq!(normalize_server_url("http://[::1]:8080"), Some("http://[::1]:8080".to_string()));
+        assert_eq!(normalize_server_url("http://example.com"), None);
+        assert_eq!(normalize_server_url("http://localhost.example.com"), None);
+        assert_eq!(normalize_server_url("http://localhost@example.com"), None);
+        assert!(matches!(Client::new("http://example.com", "t"), Err(ApiError::InvalidServerUrl)));
     }
 
     #[test]
