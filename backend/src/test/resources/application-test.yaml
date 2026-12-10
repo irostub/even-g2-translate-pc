@@ -1,0 +1,4 @@
+g2t:
+  pc-token: test-pc-token
+  glasses-token: test-glasses-token
+  allowed-origins: "*"

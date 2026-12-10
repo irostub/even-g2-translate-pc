@@ -1,0 +1,4 @@
+# 로컬 확인용. 운영에서는 쓰지 않는다(운영은 환경변수).
+g2t:
+  pc-token: preview-pc
+  glasses-token: preview-glasses
