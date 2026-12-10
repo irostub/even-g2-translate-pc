@@ -1,0 +1,17 @@
+schema: 1
+name: even-g2-translate-pc
+subdomain: g2
+image: ghcr.io/irostub/even-g2-translate-pc
+port: 8080
+health:
+  path: /actuator/health
+env:
+  - name: G2T_PC_TOKEN
+    description: PC에서 글을 보낼 때 쓰는 토큰(긴 무작위 값)
+  - name: G2T_GLASSES_TOKEN
+    description: 안경 플러그인이 글을 받을 때 쓰는 토큰(긴 무작위 값)
+  - name: G2T_ALLOWED_ORIGINS
+    description: CORS와 WebSocket에 허용할 origin 목록(쉼표 구분, 비우면 모두 허용)
+database: false
+volume: false
+access: false

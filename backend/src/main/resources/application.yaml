@@ -1,0 +1,28 @@
+spring:
+  application:
+    name: g2translate
+
+server:
+  port: 8080
+
+# 토큰과 허용 origin은 환경변수로만 받는다. 값은 커밋하지 않는다.
+g2t:
+  pc-token: ${G2T_PC_TOKEN:}
+  glasses-token: ${G2T_GLASSES_TOKEN:}
+  allowed-origins: ${G2T_ALLOWED_ORIGINS:*}
+
+# 헬스체크만 공개
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+springdoc:
+  swagger-ui:
+    enabled: false
+  # API 명세에는 /api 아래만 넣는다
+  paths-to-match: /api/**

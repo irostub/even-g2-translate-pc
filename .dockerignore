@@ -1,0 +1,8 @@
+backend/build
+backend/.gradle
+plugin/node_modules
+plugin/dist
+plugin/*.ehpk
+.git
+.github
+docs
