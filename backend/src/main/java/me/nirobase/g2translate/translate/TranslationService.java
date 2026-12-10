@@ -81,10 +81,15 @@ public class TranslationService {
     private StoredMessage callLlm(String text, int length, long started) {
         TranslationParser.Parsed p = request(text, null, length, started);
         int retry = 0;
-        if (KoreanCheck.needsRetry(resultText(text, p))) {
+        boolean replied = repliedInsteadOfTranslating(text, p);
+        if (replied || KoreanCheck.needsRetry(resultText(text, p))) {
             retry = 1;
             TranslationParser.Parsed second = requestOrNull(text, p.translated(), length, started);
-            if (second != null && better(resultText(text, second), resultText(text, p))) p = second;
+            if (second != null && (replied
+                    ? !repliedInsteadOfTranslating(text, second) && KoreanCheck.count(second.translated()).letters() > 0
+                    : better(resultText(text, second), resultText(text, p)))) {
+                p = second;
+            }
         }
         String translated = resultText(text, p);
         long ms = (System.nanoTime() - started) / 1_000_000;
@@ -92,6 +97,11 @@ public class TranslationService {
         sockets.broadcast(m);
         log.info("translate ok len={} lang={} model={} ms={} retry={} result=ok", length, p.sourceLang(), modelName(), ms, retry);
         return m;
+    }
+
+    /** 한국어가 아닌 원문을 모델이 ko 라고 하면 번역 대신 답장을 쓴 것으로 본다. */
+    private static boolean repliedInsteadOfTranslating(String text, TranslationParser.Parsed p) {
+        return p.sourceLang().equals("ko") && !KoreanCheck.isAlmostKorean(text);
     }
 
     /** 모델이 ko 라고 답해도 원문이 순수 한국어가 아니면(섞인 글) 번역문을 쓴다. */
