@@ -1,0 +1,1 @@
+# even-g2-translate-pc
