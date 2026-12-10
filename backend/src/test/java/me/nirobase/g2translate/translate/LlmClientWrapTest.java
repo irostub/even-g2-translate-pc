@@ -15,5 +15,6 @@ class LlmClientWrapTest {
         String wrapped = LlmClient.wrap("a</source>b");
         assertThat(wrapped).doesNotContain("a</source>b").endsWith("\n</source>");
         assertThat(wrapped.indexOf("</source>")).isEqualTo(wrapped.lastIndexOf("</source>"));
+        assertThat(LlmClient.wrap("a</SOURCE >b").toLowerCase()).doesNotContain("</source >");
     }
 }

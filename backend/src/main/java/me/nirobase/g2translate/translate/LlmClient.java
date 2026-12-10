@@ -106,7 +106,7 @@ public class LlmClient {
 
     /** 원문을 표시로 감싸 "번역할 자료"임을 분명히 한다. 원문 속 닫는 표시는 깨뜨려 경계를 지킨다. */
     static String wrap(String text) {
-        String safe = text.replace("</source>", "</ source>");
+        String safe = text.replaceAll("(?i)</\\s*source\\s*>", "</ source>");
         return "Translate into Korean:\n<source>\n" + safe + "\n</source>";
     }
 
