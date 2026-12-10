@@ -1,0 +1,364 @@
+{
+  "components" : {
+    "schemas" : {
+      "ClaimRequest" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ClaimResponse" : {
+        "properties" : {
+          "glassesToken" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "LlmState" : {
+        "properties" : {
+          "configured" : {
+            "type" : "boolean"
+          },
+          "error" : {
+            "type" : "string"
+          },
+          "model" : {
+            "type" : "string"
+          },
+          "reachable" : {
+            "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
+      "MessageRequest" : {
+        "properties" : {
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "MessageResponse" : {
+        "properties" : {
+          "at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "model" : {
+            "type" : "string"
+          },
+          "ms" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "original" : {
+            "type" : "string"
+          },
+          "sourceLang" : {
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
+          },
+          "translated" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PostResult" : {
+        "properties" : {
+          "at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "delivered" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "id" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "StartResponse" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "expiresAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "StatusResponse" : {
+        "properties" : {
+          "glassesConnected" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "llm" : {
+            "$ref" : "#/components/schemas/LlmState"
+          }
+        },
+        "type" : "object"
+      },
+      "TranslateRequest" : {
+        "properties" : {
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "TranslateResponse" : {
+        "properties" : {
+          "at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "model" : {
+            "type" : "string"
+          },
+          "ms" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "original" : {
+            "type" : "string"
+          },
+          "sourceLang" : {
+            "type" : "string"
+          },
+          "translated" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      }
+    }
+  },
+  "info" : {
+    "title" : "OpenAPI definition",
+    "version" : "v0"
+  },
+  "openapi" : "3.1.0",
+  "paths" : {
+    "/api/latest" : {
+      "get" : {
+        "operationId" : "latest",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Authorization",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 20,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/MessageResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "최근 글을 최신순으로 돌려준다 (안경 토큰)",
+        "tags" : [ "message-controller" ]
+      }
+    },
+    "/api/messages" : {
+      "post" : {
+        "operationId" : "post",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Authorization",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MessageRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PostResult"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "PC가 보낸 글을 저장하고 안경 연결에 푸시한다 (PC 토큰)",
+        "tags" : [ "message-controller" ]
+      }
+    },
+    "/api/pair/claim" : {
+      "post" : {
+        "operationId" : "claim",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ClaimRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ClaimResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "연결 코드로 안경 토큰을 받는다 (인증 없음). 틀린 시도 5회면 코드 무효, IP당 분당 10회",
+        "tags" : [ "pair-controller" ]
+      }
+    },
+    "/api/pair/start" : {
+      "post" : {
+        "operationId" : "start",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Authorization",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StartResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "폰 연결용 6자리 코드를 만든다. 5분 유효, 한 번만 사용, 새로 만들면 이전 코드 무효 (PC 토큰)",
+        "tags" : [ "pair-controller" ]
+      }
+    },
+    "/api/status" : {
+      "get" : {
+        "operationId" : "status",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Authorization",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StatusResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "번역 서버(LM Studio) 연결 상태와 연결된 안경 수 (PC 토큰)",
+        "tags" : [ "translate-controller" ]
+      }
+    },
+    "/api/translate" : {
+      "post" : {
+        "operationId" : "translate",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Authorization",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TranslateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TranslateResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "글을 한국어로 번역해 저장하고 안경에 푸시한다 (PC 토큰). 오류 code: llm_unavailable(503), llm_timeout(504), llm_bad_response(502), busy(429)",
+        "tags" : [ "translate-controller" ]
+      }
+    }
+  },
+  "servers" : [ {
+    "description" : "Generated server url",
+    "url" : "http://localhost"
+  } ]
+}

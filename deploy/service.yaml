@@ -1,0 +1,23 @@
+schema: 1
+name: even-g2-translate-pc
+subdomain: g2t
+image: ghcr.io/irostub/even-g2-translate-pc
+port: 8080
+health:
+  path: /actuator/health
+env:
+  - name: G2T_PC_TOKEN
+    description: PC에서 글을 보낼 때 쓰는 토큰(긴 무작위 값)
+  - name: G2T_GLASSES_TOKEN
+    description: 안경 플러그인이 글을 받을 때 쓰는 토큰(긴 무작위 값)
+  - name: G2T_ALLOWED_ORIGINS
+    description: CORS와 WebSocket에 허용할 origin 목록(쉼표 구분, 비우면 모두 허용)
+  - name: LLM_BASE_URL
+    description: 번역에 쓰는 LM Studio 주소(OpenAI 호환 서버). 예 http://host.docker.internal:1234
+  - name: LLM_MODEL
+    description: LM Studio에 로드한 모델 이름
+  - name: LLM_API_KEY
+    description: LM Studio API 토큰(LM Studio에서 인증을 켰을 때만, 비우면 보내지 않음)
+database: false
+volume: false
+access: false

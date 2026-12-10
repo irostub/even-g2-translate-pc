@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>G2 번역</title>
+  </head>
+  <body>
+    <main>
+      <h1>G2 번역</h1>
+
+      <section>
+        <h2>연결</h2>
+        <p>상태: <strong id="conn-state">설정 필요</strong></p>
+        <p>안경: <span id="glasses-state">확인 중</span></p>
+      </section>
+
+      <section>
+        <h2>설정</h2>
+        <form id="settings">
+          <label>서버 주소
+            <input id="server" type="url" inputmode="url" autocomplete="off" placeholder="https://g2t.nirobase.me" />
+          </label>
+
+          <fieldset>
+            <legend>연결 코드</legend>
+            <p class="hint">PC 앱에서 받은 숫자 6자리를 입력하세요(5분 안에, 한 번만 쓸 수 있습니다).</p>
+            <label>연결 코드
+              <input id="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" placeholder="123456" />
+            </label>
+            <button type="button" id="pair">연결</button>
+            <span id="pair-result" role="status"></span>
+          </fieldset>
+
+          <details>
+            <summary>직접 입력(고급)</summary>
+            <label>안경 토큰
+              <input id="token" type="password" autocomplete="off" />
+            </label>
+            <button type="button" id="token-toggle">보기</button>
+            <div>
+              <button type="submit">저장</button>
+              <span id="saved" role="status"></span>
+            </div>
+          </details>
+        </form>
+      </section>
+
+      <section>
+        <h2>디버그 기록 <small>(최근 100줄)</small></h2>
+        <ol id="debug"></ol>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

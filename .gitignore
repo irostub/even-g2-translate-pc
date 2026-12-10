@@ -1,0 +1,29 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Node
+node_modules/
+dist/
+*.ehpk
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# OS
+.DS_Store
+
+# 로컬 설정·비밀값
+.env
+application-local*.properties
+application-local*.yaml
+
+# PC agent (Rust/Tauri)
+agent/target/
+agent/src-tauri/gen/
+
+# Claude 작업 사본
+.claude/
