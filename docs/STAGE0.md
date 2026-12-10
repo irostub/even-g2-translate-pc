@@ -24,7 +24,7 @@
   "min_sdk_version": "0.0.16",
   "entrypoint": "index.html",
   "permissions": [
-    {"name": "network", "desc": "PC에서 보낸 번역문을 중계 서버에서 받기 위해 사용합니다.", "whitelist": ["https://g2.nirobase.me"]}
+    {"name": "network", "desc": "PC에서 보낸 번역문을 중계 서버에서 받기 위해 사용합니다.", "whitelist": ["https://g2t.nirobase.me"]}
   ],
   "supported_languages": ["ko", "en"]
 }

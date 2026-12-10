@@ -5,7 +5,7 @@ export interface Settings {
   token: string;
 }
 
-export const DEFAULT_SERVER = 'https://g2.nirobase.me';
+export const DEFAULT_SERVER = 'https://g2t.nirobase.me';
 
 const KEY_SERVER = 'g2t.server';
 const KEY_TOKEN = 'g2t.token';
