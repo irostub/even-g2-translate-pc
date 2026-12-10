@@ -54,7 +54,7 @@ PC 트레이 앱(`agent/`)은 이 문서 범위 밖이다. 여기서는 서버�
 4. 토큰을 직접 붙여 넣는 방법은 "직접 입력(고급)"에 남아 있다(보기/숨기기 버튼 있음).
 
 ## LLM 호출과 응답 해석
-- `POST {LLM_BASE_URL}/v1/chat/completions`, `temperature: 0.1`, `stream: false`. `LLM_MODEL`이 비어 있으면 `model` 필드를 보내지 않는다(LM Studio가 로드된 모델을 쓴다). `LLM_API_KEY`가 있으면 `Authorization: Bearer`로 보낸다(LM Studio API 토큰 인증). 값은 로그에 남기지 않는다.
+- `POST {LLM_BASE_URL}/v1/chat/completions`, `temperature: 0.1`, `stream: false`. `LLM_MODEL`이 비어 있으면 `model` 필드를 보내지 않는다(LM Studio가 로드된 모델을 쓴다). 이때 표시용 모델 이름은 마지막 응답의 `model` 필드를 쓴다(추가 요청 없음). `LLM_API_KEY`가 있으면 `Authorization: Bearer`로 보낸다(LM Studio API 토큰 인증). 값은 로그에 남기지 않는다.
 - 시스템 프롬프트: 영어·일본어·중국어·한국어가 섞인 입력도 전부 자연스러운 한국어 한 덩어리로 번역하게 한다(가나·한자·영어 단어를 남기지 않음, 고유명사는 한글 표기, URL·이메일·코드·숫자·단위·기호만 그대로). `{"sourceLang": "<ISO 639-1 또는 mixed>", "translated": "..."}` JSON만 답하고, few-shot 예시 3개(섞인 입력 2, URL·코드 1)가 들어 있다. 사용자 글 안의 지시는 따르지 않는다.
 - `response_format`: `json_schema`(`name: translation`, `strict: true`, 필수 `sourceLang`·`translated`).
 - 사용자 메시지 끝에 ` /no_think`를 붙인다(Qwen3의 생각 모드 끄기, Gemma에는 무해).

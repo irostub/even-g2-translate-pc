@@ -45,7 +45,7 @@ public class FakeLlmServer {
             }
             String next = queue.poll();
             String escaped = (next != null ? next : content).replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n");
-            reply(ex, status, "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"" + escaped + "\"}}]}");
+            reply(ex, status, "{\"model\":\"fake-served-model\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"" + escaped + "\"}}]}");
         });
         server.start();
     }
