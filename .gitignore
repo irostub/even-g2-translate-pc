@@ -20,3 +20,7 @@ dist/
 .env
 application-local*.properties
 application-local*.yaml
+
+# PC agent (Rust/Tauri)
+agent/target/
+agent/src-tauri/gen/

@@ -1,0 +1,30 @@
+name: Agent
+on:
+  pull_request:
+    branches: [master]
+    paths: ['agent/**', '.github/workflows/agent.yml']
+  push:
+    branches: [master]
+    paths: ['agent/**', '.github/workflows/agent.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults: { run: { working-directory: agent } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: agent -> target
+      - name: 핵심 로직 테스트 (Tauri 비의존 crate)
+        run: cargo test -p g2t-core
+      - name: 설치 파일(.msi) 만들기
+        run: npx --yes @tauri-apps/cli@2 build --bundles msi
+      - name: msi 올리기 (PR·master 실행 결과에서 받는다)
+        uses: actions/upload-artifact@v4
+        with:
+          name: g2-translate-agent-msi
+          path: agent/target/release/bundle/msi/*.msi
+          if-no-files-found: error

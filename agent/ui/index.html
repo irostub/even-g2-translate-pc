@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>G2 번역 설정</title>
+<style>
+  body { font-family: "Segoe UI", "Malgun Gothic", sans-serif; margin: 0; padding: 20px; background: #fafafa; color: #222; font-size: 14px; }
+  h1 { font-size: 18px; margin: 0 0 16px; }
+  h2 { font-size: 15px; margin: 24px 0 8px; }
+  label { display: block; margin-top: 14px; font-weight: 600; }
+  input[type=text], input[type=password] { width: 100%; box-sizing: border-box; padding: 7px 8px; font-size: 14px; margin-top: 4px; }
+  .row { display: flex; gap: 6px; align-items: center; }
+  .row input { flex: 1; }
+  .check { display: flex; align-items: center; gap: 8px; margin-top: 16px; font-weight: 600; }
+  .hint { color: #666; font-size: 12px; margin-top: 4px; font-weight: normal; }
+  button { padding: 7px 14px; font-size: 14px; cursor: pointer; }
+  .buttons { display: flex; gap: 8px; margin-top: 20px; }
+  #result, #message { margin-top: 10px; min-height: 18px; white-space: pre-wrap; }
+  .ok { color: #1b7f3b; } .err { color: #b3261e; }
+  #pair { margin-top: 8px; padding: 14px; background: #fff; border: 1px solid #ddd; text-align: center; display: none; }
+  #code { font-size: 44px; font-weight: 700; letter-spacing: 8px; font-family: Consolas, monospace; }
+  #remain { color: #666; margin-top: 4px; }
+</style>
+</head>
+<body>
+<h1>G2 번역 설정</h1>
+
+<label for="server">서버 주소</label>
+<input type="text" id="server" spellcheck="false" autocomplete="off">
+
+<label for="token">PC 토큰</label>
+<div class="row">
+  <input type="password" id="token" spellcheck="false" autocomplete="off" placeholder="">
+  <button type="button" id="toggle">보기</button>
+</div>
+<div class="hint" id="tokenHint"></div>
+
+<label for="hotkey">단축키</label>
+<input type="text" id="hotkey" spellcheck="false" autocomplete="off">
+<div class="hint">칸을 누른 채 원하는 키 조합을 누르면 입력됩니다. 예: Ctrl+Shift+Space</div>
+
+<label class="check"><input type="checkbox" id="notifySuccess"> 번역에 성공해도 알림 표시</label>
+
+<div class="buttons">
+  <button type="button" id="save">저장</button>
+  <button type="button" id="check">연결 확인</button>
+</div>
+<div id="message"></div>
+<div id="result"></div>
+
+<h2>안경 연결</h2>
+<button type="button" id="pairBtn">안경 연결 코드 만들기</button>
+<div id="pair">
+  <div id="code"></div>
+  <div id="remain"></div>
+  <div class="hint">안경 앱(플러그인)에 이 코드를 입력하세요.</div>
+</div>
+
+<script>
+(function () {
+  var tauri = window.__TAURI__;
+  var invoke = tauri.core.invoke;
+  var $ = function (id) { return document.getElementById(id); };
+  var tokenDirty = false;
+
+  function say(el, text, ok) {
+    el.textContent = text;
+    el.className = ok ? "ok" : "err";
+  }
+
+  function load() {
+    invoke("get_settings").then(function (v) {
+      $("server").value = v.settings.serverUrl;
+      $("hotkey").value = v.settings.hotkey;
+      $("notifySuccess").checked = v.settings.notifySuccess;
+      $("token").value = "";
+      tokenDirty = false;
+      $("tokenHint").textContent = v.hasToken
+        ? "토큰이 저장되어 있습니다. 바꾸려면 새 값을 붙여넣고 저장하세요."
+        : "토큰이 없습니다. 서버 운영자에게 받은 PC 토큰을 붙여넣으세요.";
+    });
+  }
+
+  $("token").addEventListener("input", function () { tokenDirty = true; });
+  $("toggle").addEventListener("click", function () {
+    var t = $("token");
+    var show = t.type === "password";
+    t.type = show ? "text" : "password";
+    $("toggle").textContent = show ? "숨기기" : "보기";
+  });
+
+  // 단축키 칸: 키 조합을 눌러 입력
+  $("hotkey").addEventListener("keydown", function (e) {
+    if (e.key === "Tab") { return; }
+    e.preventDefault();
+    var code = e.code || "";
+    if (/^(Control|Shift|Alt|Meta)/.test(code)) { return; }
+    var key = null;
+    if (/^Key[A-Z]$/.test(code)) { key = code.slice(3); }
+    else if (/^Digit[0-9]$/.test(code)) { key = code.slice(5); }
+    else if (/^F([1-9]|1[0-9]|2[0-4])$/.test(code)) { key = code; }
+    else if (code === "Space") { key = "Space"; }
+    else if (/^Arrow(Up|Down|Left|Right)$/.test(code)) { key = code.slice(5); }
+    else if (code === "Enter" || code === "Tab") { key = code; }
+    if (!key) { return; }
+    var parts = [];
+    if (e.ctrlKey) { parts.push("Ctrl"); }
+    if (e.altKey) { parts.push("Alt"); }
+    if (e.shiftKey) { parts.push("Shift"); }
+    if (e.metaKey) { parts.push("Super"); }
+    parts.push(key);
+    $("hotkey").value = parts.join("+");
+  });
+
+  $("save").addEventListener("click", function () {
+    var settings = {
+      serverUrl: $("server").value.trim(),
+      hotkey: $("hotkey").value.trim(),
+      notifySuccess: $("notifySuccess").checked
+    };
+    var token = tokenDirty ? $("token").value : null;
+    invoke("save_settings", { settings: settings, token: token }).then(function () {
+      say($("message"), "저장했습니다.", true);
+      load();
+    }, function (err) { say($("message"), String(err), false); });
+  });
+
+  $("check").addEventListener("click", function () {
+    say($("result"), "확인 중…", true);
+    var token = tokenDirty ? $("token").value : null;
+    invoke("check_connection", { serverUrl: $("server").value.trim(), token: token }).then(
+      function (text) { say($("result"), text, true); },
+      function (err) { say($("result"), String(err), false); }
+    );
+  });
+
+  // 안경 연결 코드
+  var timer = null;
+  function toMillis(v) {
+    if (typeof v === "number") { return v < 1e12 ? v * 1000 : v; }
+    if (typeof v === "string") { var t = Date.parse(v); return isNaN(t) ? null : t; }
+    return null;
+  }
+  function showPair(pair) {
+    $("pair").style.display = "block";
+    $("code").textContent = pair.code;
+    var until = toMillis(pair.expiresAt);
+    if (timer) { clearInterval(timer); }
+    function tick() {
+      if (until === null) { $("remain").textContent = ""; return; }
+      var left = Math.max(0, Math.round((until - Date.now()) / 1000));
+      $("remain").textContent = left > 0
+        ? "남은 시간 " + Math.floor(left / 60) + "분 " + (left % 60) + "초"
+        : "만료되었습니다. 다시 만드세요.";
+      if (left === 0 && timer) { clearInterval(timer); timer = null; }
+    }
+    tick();
+    timer = setInterval(tick, 1000);
+  }
+  $("pairBtn").addEventListener("click", function () {
+    invoke("pair_start").then(showPair, function (err) {
+      $("pair").style.display = "none";
+      say($("message"), String(err), false);
+    });
+  });
+  tauri.event.listen("pair-code", function (e) { showPair(e.payload); });
+
+  load();
+})();
+</script>
+</body>
+</html>
