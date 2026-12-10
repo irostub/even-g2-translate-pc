@@ -6,7 +6,9 @@ import java.util.regex.Pattern;
  * 한국어 판정과 번역 결과 검사. URL·이메일·백틱 코드는 그대로 두는 것이 맞으므로 세기 전에 뺀다.
  * <ul>
  *   <li>번역 결과가 "한국어 아님": 가나 1자 이상, 한자 {@value #MAX_HAN}자 초과, 라틴 글자 비율 30% 초과.
- *       한자 1~2자는 한국어 문장 속 한자어 병기 정도로 보고 허용한다.</li>
+ *       한자 1~2자는 한국어 문장 속 한자어 병기 정도로 보고 허용한다.
+ *       한글 음절 바로 뒤에 라틴 글자가 붙은 깨진 단어도 재시도한다.
+ *       반대 순서(라틴 뒤 조사)는 정상 표기일 수 있어 허용한다.</li>
  *   <li>원문을 LLM 없이 통과: 가나·한자 0자, 라틴 비율 20% 이하, 한글 비율 50% 이상.</li>
  * </ul>
  */
@@ -17,6 +19,8 @@ final class KoreanCheck {
 
     private static final Pattern IGNORED = Pattern.compile(
             "`[^`]*`|https?://\\S+|www\\.\\S+|[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+");
+
+    private static final Pattern HANGUL_THEN_LATIN = Pattern.compile("[\\uAC00-\\uD7A3][A-Za-z]");
 
     private KoreanCheck() {
     }
@@ -48,8 +52,13 @@ final class KoreanCheck {
     /** 번역 결과에 한국어가 아닌 글이 남아 있으면 true(재시도 대상). */
     static boolean needsRetry(String translated) {
         Counts c = count(translated);
-        return c.kana() > 0 || c.han() > MAX_HAN
+        return hasBrokenWord(translated) || c.kana() > 0 || c.han() > MAX_HAN
                 || (c.letters() > 0 && (double) c.latin() / c.letters() > MAX_LATIN_RATIO_RESULT);
+    }
+
+    /** 한글 음절 바로 뒤에 라틴 글자가 붙어 있으면 true. URL·이메일·백틱 코드는 보지 않는다. */
+    static boolean hasBrokenWord(String text) {
+        return HANGUL_THEN_LATIN.matcher(IGNORED.matcher(text).replaceAll(" ")).find();
     }
 
     /** 거의 순수 한국어인 원문이면 true(LLM 생략). 글자가 없으면 false. */

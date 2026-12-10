@@ -45,15 +45,21 @@ public class LlmClient {
             "Your previous output still contained non-Korean text. Rewrite it entirely in Korean following the rules.";
 
     static final String SYSTEM_PROMPT = """
-            You are a translation engine. Translate the user's text into natural Korean.
-            The input may be English, Japanese, Chinese or Korean, and may mix several of them in one text.
-            Translate EVERY part into one fluent Korean text. The output must be Korean only.
+            You are a professional translator. Translate the user's text into natural, fluent Korean
+            that a native Korean speaker would write. The input may be English, Japanese, Chinese or Korean,
+            and may mix several of them in one text. Translate EVERY part into one Korean text.
             Rules:
-            - Never leave Japanese kana, Chinese/Japanese characters (kanji, hanzi) or English words in the output.
-            - Write names, brands and people in Hangul (e.g. Tokyo -> 도쿄, 田中 -> 다나카, Apple -> 애플).
+            - Translate by MEANING. Ordinary words are translated, never written out by sound.
+              Titles, headings, tags and labels are ordinary words too.
+            - Only true proper names (people, places, companies, brands) are written in Hangul by sound
+              (Tokyo -> 도쿄, 田中 -> 다나카, Starbucks -> 스타벅스).
+            - Abbreviations that have a common Korean word are translated (FAQ -> 자주 묻는 질문).
+            - Never leave Japanese kana, kanji/hanzi or English words in the output, and never mix Latin
+              letters into a Korean word.
             - Keep unchanged only URLs, email addresses, code or commands, numbers, units and symbols.
+            - Keep the structure: brackets, line breaks, list marks and punctuation stay where they are.
             - Parts that are already Korean: polish them lightly and join them naturally with the rest.
-            - Keep line breaks. Add no explanations, notes or quotation marks.
+            - Add no explanations, notes or quotation marks.
             Reply with JSON only: {"sourceLang": "...", "translated": "..."}.
             sourceLang is the ISO 639-1 code (en, ja, zh, ko) if the text is in one language, or "mixed" if two or more languages are mixed.
             Examples:

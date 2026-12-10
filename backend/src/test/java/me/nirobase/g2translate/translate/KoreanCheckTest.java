@@ -30,6 +30,15 @@ class KoreanCheckTest {
     }
 
     @Test
+    void 한글_뒤에_라틴_글자가_붙은_깨진_단어는_재시도_대상() {
+        assertThat(KoreanCheck.hasBrokenWord("가나다abc 라마바")).isTrue();
+        assertThat(KoreanCheck.needsRetry("가나다라마바사 아자차카abc 타파하 가나다라마바사")).isTrue();
+        assertThat(KoreanCheck.hasBrokenWord("API를 호출합니다")).isFalse();
+        assertThat(KoreanCheck.hasBrokenWord("가나다 라마바 (사아자, 차카타)")).isFalse();
+        assertThat(KoreanCheck.hasBrokenWord("주소는 https://example.com/a가b 입니다")).isFalse();
+    }
+
+    @Test
     void URL_이메일_백틱_코드는_세지_않는다() {
         assertThat(KoreanCheck.needsRetry("https://example.com/path 을 열고 `npm run build` 를 실행하세요"))
                 .isFalse();
