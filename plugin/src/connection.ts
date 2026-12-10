@@ -1,10 +1,32 @@
 import { debug } from './debug';
 
-export interface IncomingMessage {
+/** 0단계 글. */
+export interface PlainMessage {
+  kind: 'message';
   id: string;
   text: string;
   at: string;
 }
+
+/** 번역 결과. text 는 번역문. */
+export interface TranslationMessage {
+  kind: 'translation';
+  id: string;
+  sourceLang: string;
+  text: string;
+  ms: number | null;
+  at: string;
+}
+
+/** 번역 실패 알림(id 없음, 보관되지 않음). */
+export interface ErrorMessage {
+  kind: 'error';
+  code: string;
+  text: string;
+  at: string;
+}
+
+export type IncomingMessage = PlainMessage | TranslationMessage | ErrorMessage;
 
 export type ConnState = 'idle' | 'connecting' | 'connected' | 'reconnecting';
 
@@ -157,13 +179,22 @@ export class Connection {
       case 'ping':
         ws.send(JSON.stringify({ type: 'pong' }));
         break;
-      case 'message': {
+      case 'message':
+      case 'translation': {
         const msg = parseMessage(m);
-        if (!msg) return;
+        if (!msg || msg.kind === 'error') return;
         const fresh = this.accept(msg, 'ws');
         // 이미 본 글이어도 서버는 ack 를 기다릴 수 있으니 보낸다
         ws.send(JSON.stringify({ type: 'ack', id: msg.id }));
         if (fresh) debug(`ack 보냄 id=${msg.id}`);
+        break;
+      }
+      case 'error': {
+        const msg = parseMessage(m);
+        if (msg?.kind === 'error') {
+          debug(`오류 수신 code=${msg.code}`);
+          this.opts.onMessage(msg);
+        }
         break;
       }
       default:
@@ -171,11 +202,11 @@ export class Connection {
     }
   }
 
-  private accept(msg: IncomingMessage, via: string): boolean {
+  private accept(msg: PlainMessage | TranslationMessage, via: string): boolean {
     if (this.seen.includes(msg.id)) return false;
     this.seen.push(msg.id);
     if (this.seen.length > MAX_SEEN) this.seen.shift();
-    debug(`수신(${via}) id=${msg.id} 길이=${msg.text.length}`);
+    debug(`수신(${via}) ${msg.kind} id=${msg.id} 길이=${msg.text.length}`);
     this.opts.onMessage(msg);
     return true;
   }
@@ -193,7 +224,8 @@ export class Connection {
         return;
       }
       const list = (await res.json()) as unknown;
-      const first = Array.isArray(list) ? parseMessage(list[0] as Record<string, unknown>) : null;
+      const parsed = Array.isArray(list) ? parseMessage(list[0] as Record<string, unknown> | undefined) : null;
+      const first = parsed && parsed.kind !== 'error' ? parsed : null;
       if (first && !this.seen.includes(first.id)) {
         this.accept(first, `latest/${reason}`);
       } else {
@@ -205,8 +237,30 @@ export class Connection {
   }
 }
 
+/**
+ * WS 프레임과 /api/latest 항목이 같은 모양이다. type 이 translation 이면 sourceLang·ms 를 읽고
+ * (본문은 text 또는 translated), error 면 code·message, 그 밖(message 나 type 없음)은 0단계 글로 본다.
+ */
 function parseMessage(m: Record<string, unknown> | undefined): IncomingMessage | null {
   if (!m) return null;
-  if (typeof m.id !== 'string' || typeof m.text !== 'string') return null;
-  return { id: m.id, text: m.text, at: typeof m.at === 'string' ? m.at : '' };
+  const at = typeof m.at === 'string' ? m.at : '';
+  if (m.type === 'error') {
+    if (typeof m.code !== 'string') return null;
+    return { kind: 'error', code: m.code, text: typeof m.message === 'string' ? m.message : '', at };
+  }
+  if (typeof m.id !== 'string') return null;
+  if (m.type === 'translation') {
+    const body = typeof m.translated === 'string' ? m.translated : m.text;
+    if (typeof body !== 'string') return null;
+    return {
+      kind: 'translation',
+      id: m.id,
+      sourceLang: typeof m.sourceLang === 'string' ? m.sourceLang : '',
+      text: body,
+      ms: typeof m.ms === 'number' ? m.ms : null,
+      at,
+    };
+  }
+  if (typeof m.text !== 'string') return null;
+  return { kind: 'message', id: m.id, text: m.text, at };
 }

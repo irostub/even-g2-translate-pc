@@ -13,7 +13,10 @@ import java.util.Map;
 public class ApiExceptionHandler {
     @ExceptionHandler(ApiException.class)
     ResponseEntity<Map<String, String>> api(ApiException e) {
-        return ResponseEntity.status(e.status()).body(Map.of("error", e.getMessage()));
+        Map<String, String> body = e.code() == null
+                ? Map.of("error", e.getMessage())
+                : Map.of("error", e.getMessage(), "code", e.code());
+        return ResponseEntity.status(e.status()).body(body);
     }
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
