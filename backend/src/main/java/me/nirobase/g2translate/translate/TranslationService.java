@@ -102,6 +102,8 @@ public class TranslationService {
     private static boolean better(String candidate, String current) {
         KoreanCheck.Counts c = KoreanCheck.count(candidate);
         if (c.letters() == 0) return false; // 숫자·기호뿐인 재시도 결과로 첫 결과를 밀어내지 않는다
+        boolean candidateBroken = KoreanCheck.hasBrokenWord(candidate);
+        if (candidateBroken != KoreanCheck.hasBrokenWord(current)) return !candidateBroken; // 깨진 단어 없는 쪽 우선
         return c.nonKoreanRatio() < KoreanCheck.count(current).nonKoreanRatio();
     }
 
