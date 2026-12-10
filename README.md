@@ -25,6 +25,7 @@ npm run dev
 | `G2T_GLASSES_TOKEN` | 안경이 글을 받을 때 쓰는 토큰. 비어 있으면 `GET /api/latest`와 `/ws`는 항상 거부 |
 | `LLM_BASE_URL` | 번역에 쓰는 LM Studio 주소(예 `http://host.docker.internal:1234`). 비어 있으면 번역은 503 |
 | `LLM_MODEL` | LM Studio에 로드한 모델 이름 |
+| `LLM_API_KEY` | LM Studio API 토큰(인증을 켰을 때만) |
 | `G2T_ALLOWED_ORIGINS` | CORS·WebSocket 허용 origin(쉼표 구분). 기본 `*` |
 
 ## 0단계 확인 방법

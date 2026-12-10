@@ -55,18 +55,22 @@ public class LlmClient {
     public LlmClient(LlmProperties props, JsonMapper json) {
         this.props = props;
         this.json = json;
-        this.chatClient = build(props.timeout());
-        this.statusClient = build(props.statusTimeout());
+        this.chatClient = build(props.timeout(), props.apiKey());
+        this.statusClient = build(props.statusTimeout(), props.apiKey());
     }
 
-    private static RestClient build(Duration timeout) {
+    private static RestClient build(Duration timeout, String apiKey) {
         HttpClient http = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofSeconds(5))
                 .build();
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(http);
         factory.setReadTimeout(timeout);
-        return RestClient.builder().requestFactory(factory).build();
+        RestClient.Builder builder = RestClient.builder().requestFactory(factory);
+        if (apiKey != null && !apiKey.isBlank()) {
+            builder.defaultHeader("Authorization", "Bearer " + apiKey.trim());
+        }
+        return builder.build();
     }
 
     /** 모델이 돌려준 message.content 문자열을 그대로 준다. */

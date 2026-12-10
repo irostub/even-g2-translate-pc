@@ -17,6 +17,7 @@ public class FakeLlmServer {
     public volatile long delayMs = 0;
     public volatile int status = 200;
     public final AtomicReference<String> lastRequest = new AtomicReference<>();
+    public final AtomicReference<String> lastAuthorization = new AtomicReference<>();
 
     public FakeLlmServer() {
         try {
@@ -27,6 +28,7 @@ public class FakeLlmServer {
         server.setExecutor(Executors.newCachedThreadPool());
         server.createContext("/v1/models", ex -> reply(ex, 200, "{\"data\":[{\"id\":\"fake\"}]}"));
         server.createContext("/v1/chat/completions", ex -> {
+            lastAuthorization.set(ex.getRequestHeaders().getFirst("Authorization"));
             lastRequest.set(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             try {
                 Thread.sleep(delayMs);
@@ -61,6 +63,7 @@ public class FakeLlmServer {
         delayMs = 0;
         status = 200;
         lastRequest.set(null);
+        lastAuthorization.set(null);
     }
 
     public void stop() {

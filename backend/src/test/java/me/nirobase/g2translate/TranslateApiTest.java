@@ -51,6 +51,7 @@ class TranslateApiTest {
         r.add("g2t.llm.base-url", LLM::baseUrl);
         r.add("g2t.llm.model", () -> "fake-model");
         r.add("g2t.llm.timeout", () -> "1s");
+        r.add("g2t.llm.api-key", () -> "fake-llm-key");
     }
 
     @AfterAll
@@ -87,6 +88,7 @@ class TranslateApiTest {
                 .andExpect(jsonPath("$.ms").isNumber())
                 .andExpect(jsonPath("$.id").exists())
                 .andExpect(jsonPath("$.at").exists());
+        assertThat(LLM.lastAuthorization.get()).isEqualTo("Bearer fake-llm-key");
         String sent = LLM.lastRequest.get();
         assertThat(sent).contains("json_schema").contains("\"strict\":true").contains("/no_think")
                 .contains("\"temperature\":0.2").contains("fake-model");
