@@ -1,6 +1,6 @@
 schema: 1
 name: even-g2-translate-pc
-subdomain: g2
+subdomain: g2t
 image: ghcr.io/irostub/even-g2-translate-pc
 port: 8080
 health:

@@ -14,7 +14,7 @@
 - 폰: **iPhone**. G2에서 한글 표시는 된다(사용자 확인). R1 링은 배송 중.
 - 번역: **홈서버의 LM Studio**(로컬 LLM). GPU 메모리 12GB 기준으로 모델을 고른다. 클라우드 번역은 쓰지 않는다.
 - 통신: 일반 HTTPS(Cloudflare 경유). 따로 끝단 암호화는 하지 않는다.
-- 서브도메인 **`g2.nirobase.me`**, 단축키 기본값 **`Ctrl+Shift+Space`**(바꿀 수 있음).
+- 서브도메인 **`g2t.nirobase.me`**, 단축키 기본값 **`Ctrl+Shift+Space`**(바꿀 수 있음).
 
 ## 구조
 ```
@@ -92,7 +92,7 @@
 - 0단계 결과에 따라: 잠금 상태에서 WebSocket이 끊기면 "잠금 해제 때 바로 따라잡기"로 운영하고, 다른 방법을 조사한다.
 
 ## 배포
-- `deploy/service.yaml`: `name: even-g2-translate-pc`, `subdomain: g2`, `port: 8080`, `health.path: /actuator/health`, `database: false`, `access: false`(플러그인이 Cloudflare Access 로그인을 할 수 없음, 토큰 인증), `env`: `G2T_PC_TOKEN`, `G2T_GLASSES_TOKEN`, `LLM_BASE_URL`(예: `http://host.docker.internal:1234`), `LLM_MODEL`. 값은 서버 `.env`에 사용자가 넣는다. **API 키 없음.**
+- `deploy/service.yaml`: `name: even-g2-translate-pc`, `subdomain: g2t`, `port: 8080`, `health.path: /actuator/health`, `database: false`, `access: false`(플러그인이 Cloudflare Access 로그인을 할 수 없음, 토큰 인증), `env`: `G2T_PC_TOKEN`, `G2T_GLASSES_TOKEN`, `LLM_BASE_URL`(예: `http://host.docker.internal:1234`), `LLM_MODEL`. 값은 서버 `.env`에 사용자가 넣는다. **API 키 없음.**
 - 저장소 구조: STANDARDS에서 `frontend/` 대신 `plugin/`(G2 앱), `agent/`(PC 앱) 추가. 이미지에는 `backend/`만 들어간다. CI: 백엔드 테스트 + 플러그인 빌드 + 에이전트는 별도 워크플로(Windows 빌드, 태그를 달 때만).
 
 ## 테스트
