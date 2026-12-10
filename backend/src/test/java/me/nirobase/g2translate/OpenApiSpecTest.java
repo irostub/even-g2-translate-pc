@@ -46,6 +46,7 @@ class OpenApiSpecTest {
         Files.createDirectories(target.getParent());
         Files.writeString(target, pretty, StandardCharsets.UTF_8);
 
-        assertThat(pretty).contains("/api/messages", "/api/latest");
+        assertThat(pretty).contains("/api/messages", "/api/latest", "/api/translate", "/api/status",
+                "/api/pair/start", "/api/pair/claim");
     }
 }

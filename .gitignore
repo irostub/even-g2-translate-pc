@@ -24,3 +24,6 @@ application-local*.yaml
 # PC agent (Rust/Tauri)
 agent/target/
 agent/src-tauri/gen/
+
+# Claude 작업 사본
+.claude/

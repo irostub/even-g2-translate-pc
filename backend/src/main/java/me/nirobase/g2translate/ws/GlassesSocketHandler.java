@@ -123,10 +123,31 @@ public class GlassesSocketHandler extends TextWebSocketHandler {
         // pong 등 나머지는 무시
     }
 
+    /** 인증된 연결 수. */
+    public int connectedCount() {
+        int n = 0;
+        for (Conn conn : conns.values()) {
+            if (conn.authed) n++;
+        }
+        return n;
+    }
+
     /** 인증된 모든 연결에 보내고, 실제로 보낸 연결 수를 돌려준다. */
     public int broadcast(StoredMessage m) {
-        String payload = json.writeValueAsString(Map.of(
-                "type", "message", "id", m.id(), "text", m.text(), "at", m.at().toString()));
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("type", m.type());
+        body.put("id", m.id());
+        if (m.isTranslation()) {
+            body.put("sourceLang", m.sourceLang());
+            body.put("original", m.original());
+            body.put("translated", m.text());
+            body.put("model", m.model());
+            body.put("ms", m.ms());
+        } else {
+            body.put("text", m.text());
+        }
+        body.put("at", m.at().toString());
+        String payload = json.writeValueAsString(body);
         int delivered = 0;
         for (Conn conn : conns.values()) {
             if (!conn.authed) continue;
@@ -134,6 +155,17 @@ public class GlassesSocketHandler extends TextWebSocketHandler {
                 conn.sentAt.put(m.id(), clock.millis());
             }
             if (send(conn, payload)) delivered++;
+        }
+        return delivered;
+    }
+
+    /** 번역 실패를 안경에 알린다. 보관하지 않고 ack 도 기다리지 않는다. */
+    public int broadcastError(String code, String message, Instant at) {
+        String payload = json.writeValueAsString(Map.of(
+                "type", "error", "code", code, "message", message, "at", at.toString()));
+        int delivered = 0;
+        for (Conn conn : conns.values()) {
+            if (conn.authed && send(conn, payload)) delivered++;
         }
         return delivered;
     }

@@ -39,8 +39,18 @@ public class MessageStore {
 
     public synchronized StoredMessage add(String text) {
         purgeExpired();
-        StoredMessage m = new StoredMessage(UUID.randomUUID().toString(), text,
-                Instant.now(clock).truncatedTo(ChronoUnit.MILLIS));
+        return push(new StoredMessage(UUID.randomUUID().toString(), StoredMessage.MESSAGE, text,
+                Instant.now(clock).truncatedTo(ChronoUnit.MILLIS), null, null, null, null));
+    }
+
+    public synchronized StoredMessage addTranslation(String original, String sourceLang, String translated,
+                                                     String model, long ms) {
+        purgeExpired();
+        return push(new StoredMessage(UUID.randomUUID().toString(), StoredMessage.TRANSLATION, translated,
+                Instant.now(clock).truncatedTo(ChronoUnit.MILLIS), sourceLang, original, model, ms));
+    }
+
+    private StoredMessage push(StoredMessage m) {
         messages.addFirst(m);
         while (messages.size() > MAX_MESSAGES) {
             messages.removeLast();
