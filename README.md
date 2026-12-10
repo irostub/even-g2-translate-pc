@@ -2,6 +2,8 @@
 
 PC 화면에서 드래그해 고른 글자를 단축키 한 번으로 번역해 Even Realities G2 안경에 띄우는 개인 도구입니다. 이 저장소에는 중계 서버(`backend/`, Spring Boot)와 안경 플러그인(`plugin/`, Vite + TypeScript)이 있습니다. 0단계는 PC가 보낸 글을 WebSocket으로 안경에 전달하는 최소 구성이고, 1단계(백엔드 + 플러그인)는 서버가 LM Studio로 한국어 번역을 해서 안경에 보냅니다. 기획은 [docs/SPEC.md](docs/SPEC.md), 설계는 [docs/STAGE0.md](docs/STAGE0.md), [docs/STAGE1.md](docs/STAGE1.md)를 보세요.
 
+PC 트레이 앱(`agent/`, Tauri 2)은 단축키로 선택한 글자를 서버에 보냅니다. 설치와 사용법은 [agent/README.md](agent/README.md)를 보세요.
+
 ## 로컬 실행
 JDK 25가 필요합니다.
 
